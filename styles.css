@@ -813,3 +813,8 @@ td.key { color: var(--brand); font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) { .hh-logo { animation: none; } }
 @media (max-width: 640px) { .hh { margin-top: -20px; } }
+
+/* kickoff card in the LFL purple, same as the home banner */
+.kickoff { background: radial-gradient(120% 140% at 85% 30%, #6a24c2 0%, #4e0f91 35%, #2a0757 70%, #12042a 100%); }
+.ko-kick { color: var(--lav); }
+.ko-btn:not(.ghost) { background: var(--gold-2); color: #1a0b00; }

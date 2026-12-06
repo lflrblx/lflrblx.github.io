@@ -64,11 +64,35 @@
   const form = (s) => `<span class="form">${[...(s || "")].map((c) => `<i class="${c}">${c}</i>`).join("")}</span>`;
 
   // ------------------------------------------------------------ data
+  // This season and the league's own teams only: anything older (last season's college teams) never shows.
+  function clean(d) {
+    const s = d.league.season;
+    d.league.seasons = [s];
+    d.games = (d.games || []).filter((g) => g.season === s);
+    d.teams = (d.teams || []).filter((t) => t.conf);
+    const ids = new Set(d.teams.map((t) => t.id));
+    (d.conferences || []).forEach((c) => { c.teams = c.teams.filter((id) => ids.has(id)); });
+    d.leaders = { [s]: (d.leaders || {})[s] || {} };
+    d.mvp = { [s]: (d.mvp || {})[s] || [] };
+    d.awards = (d.awards || []).filter((a) => a.season === s);
+    d.records = { game: [], season: [] };  // no record book any more
+    const inLeague = (n) => d.teams.some((t) => t.name === n);
+    d.schedule = (d.schedule || []).map((w) => ({ ...w, matchups: (w.matchups || []).filter((m) => inLeague(m.home) && inLeague(m.away)) }))
+      .filter((w) => w.matchups.length);
+    const players = {};
+    for (const [k, p] of Object.entries(d.players || {})) {
+      const log = (p.log || []).filter((g) => g.season === s);
+      if (log.length) players[k] = { ...p, log, totals: { [s]: (p.totals || {})[s] || {} } };
+    }
+    d.players = players;
+    return d;
+  }
+
   async function load(first) {
     try {
       const r = await fetch(`/data/league.json?t=${Date.now()}`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
-      const data = await r.json();
+      const data = clean(await r.json());
       const changed = data.league.updated !== lastUpdated;
       D = data;
       if (first || changed) {
@@ -372,9 +396,7 @@
   function fieldMatchups(w) {
     const confOf = (name) => (teamBy(name) || {}).conf || "";
     const cols = (D.conferences || []).map((c) => ({ name: c.name, games: [] }));
-    const other = { name: "Other", games: [] };
-    for (const m of w.matchups) (cols.find((c) => c.name === confOf(m.home)) || other).games.push(m);
-    if (other.games.length) cols.push(other);
+    for (const m of w.matchups) { const c = cols.find((x) => x.name === confOf(m.home)); if (c) c.games.push(m); }
     const side = (name, sc, win, lose) => `<div class="mu-team ${win ? "w" : ""} ${lose ? "l" : ""}">${mark(name)}<span class="nm">${esc(name)}</span><span class="sc">${sc ?? ""}</span></div>`;
     const card = (c, m) => {
       const done = m.hs != null && m.as != null;
@@ -415,7 +437,7 @@
         <div class="ko-text">
           <div class="ko-kick"><span class="ko-dot"></span>Season ${L.season} · Series 1</div>
           <h2>Kickoff is coming</h2>
-          <p>Every final lands here with a full box score about a minute after the refs post it. No refreshing needed.</p>
+          <p>Every final lands here by itself with a full box score, about a minute after the whistle. No refreshing needed.</p>
           <div class="ko-actions">
             <a class="ko-btn rp" href="/standings" data-link>See the standings ${ARW}</a>
             ${L.discord ? `<a class="ko-btn ghost rp" href="#join" id="koJoin">Join the league</a>` : ""}
@@ -567,15 +589,7 @@
       <div><div class="card">${mvpTable(D.mvp[s] || [], true)}</div><p class="note">Total PTS across every position a player has stats at.</p></div>`);
   }
 
-  function recordsPage() {
-    const r = D.records;
-    const card = (x, season) => `<a class="card hov rcard" href="${playerHref(x.key)}" data-link>
-      <span class="lbl">${esc(x.label)}</span><span class="val">${esc(x.value)}</span>
-      <span class="by">${hs(x.key, x.player, "sm")}<span>${esc(x.player)}<small>${season ? `Season ${x.season}` : esc([x.week, x.opp ? "vs " + x.opp : "", `Season ${x.season}`].filter(Boolean).join(" · "))}</small></span></span></a>`;
-    return page(`<div class="pagehead"><div><div class="kick">All time</div><h1>Record book</h1></div></div>
-      <section><div class="sh"><h2>Single game</h2></div>${r.game.length ? `<div class="rgrid">${r.game.map((x) => card(x, false)).join("")}</div>` : empty("No records yet", "Records are set as games are posted.")}</section>
-      <section><div class="sh"><h2>Single season</h2></div>${r.season.length ? `<div class="rgrid">${r.season.map((x) => card(x, true)).join("")}</div>` : empty("No records yet", "Season records fill in as the season goes.")}</section>`);
-  }
+
 
   function awardsPage() {
     return page(`<div class="pagehead"><div><div class="kick">Season ${D.league.season}</div><h1>Weekly awards</h1></div></div>
@@ -607,7 +621,7 @@
     [/^\/teams\/?$/, teamsPage, "teams"],
     [/^\/team\/([^/]+)\/?$/, (m) => teamPage(m[1]), "teams"],
     [/^\/player\/([^/]+)\/?$/, (m) => playerPage(m[1]), "stats"],
-    [/^\/records\/?$/, recordsPage, "records"],
+    [/^\/records\/?$/, homePage, "home"],  // the record book was retired; old links land on the home page
     [/^\/awards\/?$/, awardsPage, "more"],
     [/^\/(heisman|mvp)\/?$/, mvpPage, "mvp"],
     [/^\/points\/?$/, pointsPage, "more"],
