@@ -167,7 +167,7 @@
   }
 
   function mvpTable(rows, full) {
-    if (!rows.length) return `<div class="empty"><b>No points yet</b>The Heisman race starts with the first posted game.</div>`;
+    if (!rows.length) return `<div class="empty"><b>No points yet</b>The MVP race starts with the first posted game.</div>`;
     return `<div class="tablewrap"><table>
       <thead><tr><th class="l" style="width:44px">#</th><th class="l">Player</th>${full ? `<th class="l">Points from</th><th>GP</th>` : ""}<th>PTS</th></tr></thead>
       <tbody>${rows.map((e, i) => `<tr class="link" data-href="${playerHref(e.key)}">
@@ -179,6 +179,40 @@
   }
 
   // ------------------------------------------------------------ pages
+  // ---------- home: a purple broadcast band up top, then the league at a glance
+  const short = (name) => String(name || "").trim().split(/\s+/).pop();  // "Kansas City Chiefs" -> "Chiefs"
+  function homeHero(latest, games) {
+    const L = D.league;
+    const afc = (D.conferences || []).find((c) => c.name === "AFC"), nfc = (D.conferences || []).find((c) => c.name === "NFC");
+    const chips = (c) => (c ? confTeams(c).map((t) => `<a class="hh-chip" href="/team/${t.id}" data-link title="${esc(t.name)}">${mark(t.name, "md")}</a>`).join("") : "");
+    let left;
+    if (latest && scored(latest)) {
+      const hw = latest.hs > latest.as;
+      const [w, l, ws, ls] = hw ? [latest.home, latest.away, latest.hs, latest.as] : [latest.away, latest.home, latest.as, latest.hs];
+      const side = (name, sc, win) => `<a class="hh-side ${win ? "w" : ""}" href="${teamHref(name) || gameHref(latest.id)}" data-link>${mark(name, "lg")}<span class="hh-nm">${esc(name)}<small>${esc(recOf(teamBy(name)))}</small></span><span class="hh-sc">${sc}</span></a>`;
+      left = `<div class="hh-kick"><span class="hh-dot"></span>Final · ${esc(latest.week)} · Season ${latest.season}</div>
+        <h1 class="hh-title"><a href="${gameHref(latest.id)}" data-link>${esc(short(w))} ${ws}<br><span>${esc(short(l))} ${ls}</span></a></h1>
+        ${latest.recap ? `<p class="hh-dek">${esc(latest.recap)}</p>` : ""}
+        <div class="hh-board">${side(latest.home, latest.hs, latest.hs > latest.as)}${side(latest.away, latest.as, latest.as > latest.hs)}</div>
+        <div class="hh-actions"><a class="hh-btn rp" href="${gameHref(latest.id)}" data-link>Box score ${ARW}</a>
+          ${latest.potg ? `<a class="hh-btn ghost rp" href="${playerHref(latest.potg.key)}" data-link>POTG ${esc(latest.potg.player)} · ${fmt(latest.potg.pts)} PTS</a>` : ""}</div>`;
+    } else {
+      left = `<div class="hh-kick"><span class="hh-dot"></span>Season ${L.season} · Week ${L.week || 1}</div>
+        <h1 class="hh-title">A new era.<br><span>Twelve teams. Zero stats.</span></h1>
+        <p class="hh-dek">The ${esc(L.name)} restarts with six AFC and six NFC teams. Every final posts here by itself with a full box score, a minute after the whistle.</p>
+        <div class="hh-actions"><a class="hh-btn rp" href="/teams" data-link>Meet the teams ${ARW}</a>
+          ${L.discord ? `<a class="hh-btn ghost rp" href="#join" id="koJoin">Join the league</a>` : `<a class="hh-btn ghost rp" href="/points" data-link>How PTS work</a>`}</div>`;
+    }
+    return `<section class="hh"><div class="hh-in">
+      <div class="hh-left">${left}</div>
+      <div class="hh-right" aria-label="The teams">
+        <img class="hh-logo" src="/img/lfl-logo.png" alt="" width="220" height="220">
+        <div class="hh-conf"><b>AFC</b><div class="hh-chips">${chips(afc)}</div></div>
+        <div class="hh-conf"><b>NFC</b><div class="hh-chips">${chips(nfc)}</div></div>
+        <div class="hh-stats"><div><b>${games.length}</b><span>games</span></div><div><b>${D.teams.length}</b><span>teams</span></div><div><b>${Object.keys(D.players || {}).length}</b><span>players</span></div></div>
+      </div></div></section>`;
+  }
+
   function homePage() {
     const L = D.league, s = String(L.season);
     const games = D.games.filter((g) => g.season === L.season);
@@ -186,58 +220,23 @@
     const teams = D.teams.filter((t) => t.gp);
     const board = D.leaders[s] || {};
 
-    let lead;
-    if (latest && scored(latest)) {
-      const hw = latest.hs > latest.as;
-      const [w, l, ws, ls] = hw ? [latest.home, latest.away, latest.hs, latest.as] : [latest.away, latest.home, latest.as, latest.hs];
-      const side = (name, sc, cls) => `<a class="lb-team ${cls}" href="${teamHref(name) || gameHref(latest.id)}" data-link>${mark(name, "md")}<span style="min-width:0"><span class="nm" style="display:block">${esc(name)}</span><span class="rec">${esc(recOf(teamBy(name)))}</span></span><span class="sc">${sc}</span></a>`;
-      lead = `<article class="card lead">
-        <div class="lead-top">
-          <div class="kick">Final<span class="sep"></span><span class="grey">${esc(latest.week)}</span><span class="sep"></span><span class="grey">Season ${latest.season}</span></div>
-          <h1><a href="${gameHref(latest.id)}" data-link>${esc(w)} ${ws}, ${esc(l)} ${ls}</a></h1>
-          ${latest.recap ? `<p class="dek">${esc(latest.recap)}</p>` : ""}
-        </div>
-        <div class="lead-board">${side(latest.home, latest.hs, latest.hs < latest.as ? "l" : "")}<div class="lb-mid">Final</div>${side(latest.away, latest.as, (latest.as < latest.hs ? "l " : "") + "r")}</div>
-        <div class="lead-foot">
-          ${latest.potg ? `<a class="potg" href="${playerHref(latest.potg.key)}" data-link>${hs(latest.potg.key, latest.potg.player)}<span style="min-width:0"><small>Player of the game</small><b>${esc(latest.potg.player)}</b><span class="l2">${esc(latest.potg.phrase)} · ${fmt(latest.potg.pts)} PTS</span></span></a>` : `<span style="flex:1"></span>`}
-          <a class="go" href="${gameHref(latest.id)}" data-link>Box score ${ARW}</a>
-        </div></article>`;
-    } else if (latest && latest.potg) {
-      const p = latest.potg;
-      lead = `<article class="card lead">
-        <div class="lead-top">
-          <div class="kick">${esc(latest.week)}<span class="sep"></span><span class="grey">Game #${latest.id}</span></div>
-          <h1><a href="${playerHref(p.key)}" data-link>${esc(p.player)}: ${esc(p.phrase)}</a></h1>
-          ${latest.recap ? `<p class="dek">${esc(latest.recap)}</p>` : ""}
-        </div>
-        <div class="lead-foot">
-          <a class="potg" href="${playerHref(p.key)}" data-link>${hs(p.key, p.player, "md")}<span style="min-width:0"><small>Player of the game</small><b>${esc(p.player)}</b><span class="l2">${fmt(p.pts)} PTS${p.team ? " · " + esc(p.team) : ""}</span></span></a>
-          <a class="go" href="${gameHref(latest.id)}" data-link>Box score ${ARW}</a>
-        </div></article>`;
-    } else {
-      lead = `<article class="card lead"><div class="lead-top">
-        <div class="kick">Season ${L.season}</div>
-        <h1>The ${esc(L.name)} season starts here</h1>
-        <p class="dek">Scores, box scores, standings and every stat show up here automatically as soon as refs post the first game.</p>
-      </div></article>`;
-    }
-
-    const rail = `<aside class="card">
+    const rail = `<aside class="card rail">
       <div class="rail-head"><h3>Season leaders</h3><a class="go" href="/stats/qb" data-link>All stats ${ARW}</a></div>
-      ${D.tabs.map((t) => { const r = (board[t.key] || [])[0]; return r ? `<a class="rail-row" href="${playerHref(r.key)}" data-link><span class="pos">${t.pos}</span>${hs(r.key, r.player)}<span class="who"><b>${esc(r.player)}</b><small>${esc(t.label)}${r.team ? " · " + esc(r.team) : ""}</small></span><span class="v">${fmt(r.pts)}<small>PTS</small></span></a>` : `<div class="rail-row"><span class="pos">${t.pos}</span><span class="who"><small>No ${esc(t.label.toLowerCase())} stats yet</small></span></div>`; }).join("")}
+      ${D.tabs.map((t) => { const r = (board[t.key] || [])[0]; return r ? `<a class="rail-row" href="${playerHref(r.key)}" data-link><span class="pos">${t.pos}</span>${hs(r.key, r.player)}<span class="who"><b>${esc(r.player)}</b><small>${esc(t.label)}${r.team ? " · " + esc(r.team) : ""}</small></span><span class="v">${fmt(r.pts)}<small>PTS</small></span></a>` : `<div class="rail-row"><span class="pos">${t.pos}</span><span class="who"><small>No ${esc(t.label.toLowerCase())} leader yet</small></span><span class="v">0<small>PTS</small></span></div>`; }).join("")}
     </aside>`;
 
     const recent = games.slice(0, 6);
     return page(`
-      <div class="cols">${lead}${rail}</div>
-      <section><div class="sh"><h2>Latest scores</h2><a class="go" href="/scores" data-link>All scores ${ARW}</a></div>
-        ${recent.length ? `<div class="games">${recent.map(gameCard).join("")}</div>` : kickoff(false)}</section>
+      ${homeHero(latest, games)}
+      ${recent.length
+        ? `<div class="cols"><section><div class="sh"><h2>Latest scores</h2><a class="go" href="/scores" data-link>All scores ${ARW}</a></div><div class="games">${recent.map(gameCard).join("")}</div></section>${rail}</div>`
+        : `<div class="cols"><section><div class="sh"><h2>Meet the twelve</h2><span class="sub">Season ${L.season}</span></div>${fieldTeams()}</section>${rail}</div>${howScores()}`}
       ${(D.conferences || []).length ? `<section><div class="sh"><h2>Standings</h2><a class="go" href="/standings" data-link>Full standings ${ARW}</a></div>
-        <div class="confgrid">${D.conferences.map((c) => confCard(c, true)).join("")}</div></section>` : ""}
-      <div class="cols-2">
+        <div class="confgrid ${D.conferences.length === 2 ? "two" : ""}">${D.conferences.map((c) => confCard(c, true)).join("")}</div></section>` : ""}
+      ${teams.length ? `<div class="cols-2">
         <section><div class="sh"><h2>Power rankings</h2><a class="go" href="/standings?view=power" data-link>All teams ${ARW}</a></div><div class="card">${powerTable([...teams].sort((a, b) => (a.prank || 99) - (b.prank || 99)).slice(0, 6), true)}</div></section>
-        <section><div class="sh"><h2>Heisman race</h2><a class="go" href="/heisman" data-link>Full race ${ARW}</a></div><div class="card">${mvpTable((D.mvp[s] || []).slice(0, 6), false)}</div></section>
-      </div>
+        <section><div class="sh"><h2>MVP race</h2><a class="go" href="/mvp" data-link>Full race ${ARW}</a></div><div class="card">${mvpTable((D.mvp[s] || []).slice(0, 6), false)}</div></section>
+      </div>` : ""}
       <section><div class="sh"><h2>Stat leaders</h2><span class="sub">Season ${L.season} · ranked by PTS</span></div>
         <div class="lgrid">${D.tabs.map((t) => leaderCard(t, board[t.key] || [])).join("")}</div></section>`);
   }
@@ -396,16 +395,16 @@
     const confs = (D.conferences || []).map((c) => ({ name: c.name, teams: confTeams(c) }));
     return `<div class="field">${confs.map((c) => `<div class="card field-conf">
         <div class="conf-head"><h3>${esc(c.name)}</h3><span class="sub">${c.teams.length} teams</span></div>
-        ${c.teams.map((t) => `<a class="field-team rp" href="/team/${t.id}" data-link>${mark(t.name, "md")}<span class="nm">${esc(t.name)}</span></a>`).join("")}
+        ${c.teams.map((t) => `<a class="field-team rp" style="--tc:${t.color || "#4e0f91"}" href="/team/${t.id}" data-link>${mark(t.name, "md")}<span class="nm">${esc(t.name)}</span></a>`).join("")}
       </div>`).join("")}</div>`;
   }
 
   function howScores() {
     return `<section><div class="sh"><h2>How scores get here</h2></div>
         <div class="steps3">
-          <div class="card step"><span class="n">1</span><b>Final whistle</b><p>The game ends in Roblox and the ref screenshots each stats tab.</p></div>
-          <div class="card step"><span class="n">2</span><b>Ref posts it</b><p>One <code>/game</code> in Discord with the teams, score and week. The stats come straight from the game.</p></div>
-          <div class="card step"><span class="n">3</span><b>Live on the site</b><p>About a minute later: score, box score, standings, leaders and the Heisman race.</p></div>
+          <div class="card step"><span class="n">1</span><b>Final whistle</b><p>The game ends in NFL Universe and its box score lands in the league's Discord by itself.</p></div>
+          <div class="card step"><span class="n">2</span><b>The bot reads it</b><p>No ref command. The LFL bot works out the two teams from the players' team roles and posts the stats.</p></div>
+          <div class="card step"><span class="n">3</span><b>Live on the site</b><p>About a minute later: score, box score, standings, stat leaders and the MVP race.</p></div>
         </div></section>`;
   }
 
@@ -535,7 +534,7 @@
         </section>
         <div class="statbar" style="margin-top:12px">
           <div><b>${p.gp}</b><span>Games</span></div>
-          ${p.mvp_rank ? `<div><b>${ord(p.mvp_rank)}</b><span>Heisman race</span></div>` : ""}
+          ${p.mvp_rank ? `<div><b>${ord(p.mvp_rank)}</b><span>MVP race</span></div>` : ""}
           ${Object.entries(p.ranks).map(([c, [r, n]]) => `<div><b>${ord(r)}</b><span>${esc(tab(c)?.label || c)}</span><em>of ${n}</em></div>`).join("")}
           <div><b>${fmt(p.pts)}</b><span>Career PTS</span></div>
         </div>
@@ -564,7 +563,7 @@
   // ---------- mvp / records / awards / points
   function mvpPage() {
     const s = String(D.league.season);
-    return page(`<div class="pagehead"><div><div class="kick">Season ${s}</div><h1>Heisman race</h1></div></div>
+    return page(`<div class="pagehead"><div><div class="kick">Season ${s}</div><h1>MVP race</h1></div></div>
       <div><div class="card">${mvpTable(D.mvp[s] || [], true)}</div><p class="note">Total PTS across every position a player has stats at.</p></div>`);
   }
 
@@ -610,7 +609,7 @@
     [/^\/player\/([^/]+)\/?$/, (m) => playerPage(m[1]), "stats"],
     [/^\/records\/?$/, recordsPage, "records"],
     [/^\/awards\/?$/, awardsPage, "more"],
-    [/^\/(heisman|mvp)\/?$/, mvpPage, "heisman"],
+    [/^\/(heisman|mvp)\/?$/, mvpPage, "mvp"],
     [/^\/points\/?$/, pointsPage, "more"],
   ];
 
